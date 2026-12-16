@@ -1,28 +1,41 @@
 # Myra Hub Desktop
 
-Electron desktop app that loads the Gacha GUI from the webapp repo and keeps settings in the system tray.
+Electron app that embeds the Gacha GUI.
 
-## Run
+## One-time setup (include the GUI)
 
-1. Start the webapp (in the webapp repo):
+1. In the **webapp** repo, build it:
    ```bash
    npm install
-   npm run dev
+   npm run build
    ```
-   GUI will be at http://localhost:8080
+   This creates a `dist` (or `.vercel/output` / similar) folder with static files.
 
-2. In this folder:
+2. Copy the built files into this repo:
+   ```bash
+   # From the desktopapp folder
+   mkdir webapp-dist
+   # Copy the contents of the webapp build output into webapp-dist/
+   # Example (adjust path to your actual build folder):
+   xcopy /E /I ..\webapp\dist webapp-dist
+   ```
+   The important file is `webapp-dist/index.html`.
+
+3. Then in desktopapp:
    ```bash
    npm install
    npm start
    ```
 
-The main window loads the Gacha UI. Tray icon has Settings and Quit.
+The main window will load the local GUI. No separate webapp server needed.
 
-## Build installer
+## Build the installer
 
 ```bash
 npm run dist
 ```
 
-Outputs in `dist/`.
+The `webapp-dist` folder will be included in the packaged app.
+
+## Tray
+Settings and Quit stay in the system tray.

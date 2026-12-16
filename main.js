@@ -8,7 +8,6 @@ const crypto = require('crypto');
 const SERVER_URL   = 'ws://localhost:3000';
 const CLIENT_TOKEN = 'pet-secret-token-change-me';
 const CLIENT_NAME  = 'Pet';
-const WEBAPP_URL   = process.env.WEBAPP_URL || 'http://localhost:8080';
 // ==================
 
 const CLIENT_ID = crypto.randomBytes(8).toString('hex');
@@ -93,7 +92,16 @@ function createMainWindow() {
     show: true,
   });
 
-  mainWindow.loadURL(WEBAPP_URL);
+  // Prefer built GUI files bundled with the app
+  const localIndex = path.join(__dirname, 'webapp-dist', 'index.html');
+  if (fs.existsSync(localIndex)) {
+    mainWindow.loadFile(localIndex);
+  } else {
+    // Fallback for development
+    const fallback = process.env.WEBAPP_URL || 'http://localhost:8080';
+    console.log('No local webapp-dist found, loading', fallback);
+    mainWindow.loadURL(fallback);
+  }
 
   mainWindow.on('closed', () => {
     mainWindow = null;
