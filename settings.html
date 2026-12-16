@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Myra Hub — Settings</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #1a1a1a; color: #eee; padding: 20px; }
+    label { display: block; margin: 12px 0 4px; }
+    input { width: 100%; padding: 8px; background: #333; color: #fff; border: 1px solid #555; box-sizing: border-box; }
+    button { margin-top: 16px; padding: 10px 16px; background: #a83858; color: white; border: none; cursor: pointer; }
+    .kill { background: #E0435A; }
+    pre { background: #222; padding: 10px; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h2>Local Limits</h2>
+  <label>Enabled <input type="checkbox" id="enabled"></label>
+  <label>Max single ($)<input type="number" id="maxSingle" min="1"></label>
+  <label>Daily cap ($)<input type="number" id="dailyCap" min="1"></label>
+  <label>Weekly cap ($)<input type="number" id="weeklyCap" min="1"></label>
+  <label>Cooldown (minutes)<input type="number" id="cooldownMin" min="0"></label>
+  <button id="save">Save limits</button>
+  <button class="kill" id="kill">Kill switch</button>
+  <h3>Current state</h3>
+  <pre id="state"></pre>
+  <script>
+    const { ipcRenderer } = require('electron');
+    async function refresh() {
+      const s = await ipcRenderer.invoke('get-state');
+      document.getElementById('enabled').checked = s.limits.enabled;
+      document.getElementById('maxSingle').value = s.limits.maxSingle;
+      document.getElementById('dailyCap').value = s.limits.dailyCap;
+      document.getElementById('weeklyCap').value = s.limits.weeklyCap;
+      document.getElementById('cooldownMin').value = Math.round(s.limits.cooldownMs / 60000);
+      document.getElementById('state').textContent = JSON.stringify(s, null, 2);
+    }
+    document.getElementById('save').onclick = async () => {
+      await ipcRenderer.invoke('set-limits', {
+        enabled: document.getElementById('enabled').checked,
+        maxSingle: Number(document.getElementById('maxSingle').value),
+        dailyCap: Number(document.getElementById('dailyCap').value),
+        weeklyCap: Number(document.getElementById('weeklyCap').value),
+        cooldownMs: Number(document.getElementById('cooldownMin').value) * 60000,
+      });
+      refresh();
+    };
+    document.getElementById('kill').onclick = async () => {
+      await ipcRenderer.invoke('kill');
+      refresh();
+    };
+    refresh();
+  </script>
+</body>
+</html>

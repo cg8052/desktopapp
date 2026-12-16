@@ -1,0 +1,52 @@
+{
+  "name": "myra-hub",
+  "version": "1.0.0",
+  "description": "Myra Hub Desktop",
+  "main": "main.js",
+  "author": "Myra",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win"
+  },
+  "build": {
+    "appId": "com.myra.hub",
+    "productName": "Myra Hub",
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ],
+      "icon": "icon.ico",
+      "sign": null,
+      "signingHashAlgorithms": null
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Myra Hub",
+      "artifactName": "MyraHub-Setup-${version}.exe"
+    },
+    "portable": {
+      "artifactName": "MyraHub-Portable.exe"
+    },
+    "files": [
+      "main.js",
+      "settings.html",
+      "package.json"
+    ],
+    "asar": true
+  },
+  "dependencies": {
+    "ws": "^8.16.0"
+  },
+  "devDependencies": {
+    "electron": "^28.3.3",
+    "electron-builder": "^24.13.3"
+  }
+}
