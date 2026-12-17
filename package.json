@@ -6,8 +6,22 @@
   "scripts": {
     "postinstall": "node -e \"const fs=require('fs'); if(fs.existsSync('webapp/package.json')){require('child_process').execSync('npm install',{cwd:'webapp',stdio:'inherit'})}\"",
     "prestart": "node -e \"const fs=require('fs'); if(!fs.existsSync('webapp/package.json')){console.error('webapp source missing');process.exit(1)}\" && cd webapp && npx vite build",
-    "start": "electron ."
+    "start": "electron .",
+    "dist": "electron-builder --win"
+  },
+  "build": {
+    "appId": "com.myra.hub",
+    "productName": "Myra Hub",
+    "directories": { "output": "dist" },
+    "win": {
+      "target": ["nsis", "portable"],
+      "sign": null
+    },
+    "files": ["main.js", "settings.html", "package.json", "webapp/**/*", "!webapp/node_modules/**/*"]
   },
   "dependencies": { "ws": "^8.16.0" },
-  "devDependencies": { "electron": "^28.3.3" }
+  "devDependencies": {
+    "electron": "^28.3.3",
+    "electron-builder": "^24.13.3"
+  }
 }
