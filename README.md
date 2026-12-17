@@ -1,42 +1,36 @@
-# Myra Hub Desktop (combined)
+# Myra Hub Desktop
 
-The desktop app starts the webapp GUI automatically.
+Fully bundled desktop app. The GUI is served internally from `webapp-dist`. No external URL.
 
-## One-time setup
+## Setup (once)
 
-1. Clone or copy the webapp source into this folder so you have:
-   ```
-   desktopapp/
-     webapp/          <-- full webapp repo contents
-     main.js
-     package.json
-     ...
-   ```
-
-2. Install webapp dependencies (once):
-   ```bash
+1. Build the webapp:
+   ```bat
    cd webapp
-   npm install
-   cd ..
+   node_modules\.bin\vite.cmd build
    ```
 
-3. Install desktop dependencies:
-   ```bash
+2. Copy the static output into the desktop app:
+   ```bat
+   cd ..\desktopapp
+   rmdir /s /q webapp-dist
+   mkdir webapp-dist
+   xcopy /E /I ..\webapp\.vercel\output\static webapp-dist
+   ```
+   Confirm `webapp-dist\index.html` exists.
+
+3. Install and run:
+   ```bat
    npm install
+   npm start
    ```
 
-## Run
-
-```bash
-npm start
-```
-
-Electron will start the Vite server inside `webapp/` and open the GUI window. Tray still has Settings.
+The window loads the GUI from an internal server. The user never deals with a URL.
 
 ## Package
 
-```bash
+```bat
 npm run dist
 ```
 
-(Note: the packaged exe still needs the `webapp` folder and its `node_modules` next to it, or we can refine packaging later.)
+Include `webapp-dist` in the build (already configured via files glob if present).
