@@ -5,8 +5,8 @@
   "main": "main.js",
   "author": "Myra",
   "scripts": {
-    "postinstall": "cd webapp && npm install",
-    "build:webapp": "cd webapp && npx vite build",
+    "postinstall": "node -e \"if (require('fs').existsSync('webapp/package.json')) { require('child_process').execSync('npm install', {cwd:'webapp', stdio:'inherit'}) } else { console.log('webapp/ not present yet — skip') }\"",
+    "build:webapp": "node -e \"if (!require('fs').existsSync('webapp/package.json')) { console.error('Missing webapp/ source'); process.exit(1) }\" && cd webapp && npx vite build",
     "copy:webapp": "node scripts/copy-webapp.js",
     "prestart": "npm run build:webapp && npm run copy:webapp",
     "start": "electron .",
