@@ -3,36 +3,11 @@
   "version": "1.0.0",
   "description": "Myra Hub Desktop",
   "main": "main.js",
-  "author": "Myra",
   "scripts": {
-    "postinstall": "node -e \"if (require('fs').existsSync('webapp/package.json')) { require('child_process').execSync('npm install', {cwd:'webapp', stdio:'inherit'}) } else { console.log('webapp/ not present yet — skip') }\"",
-    "build:webapp": "node -e \"if (!require('fs').existsSync('webapp/package.json')) { console.error('Missing webapp/ source'); process.exit(1) }\" && cd webapp && npx vite build",
-    "copy:webapp": "node scripts/copy-webapp.js",
-    "prestart": "npm run build:webapp && npm run copy:webapp",
-    "start": "electron .",
-    "dist": "npm run build:webapp && npm run copy:webapp && electron-builder --win"
+    "postinstall": "node -e \"const fs=require('fs'); if(fs.existsSync('webapp/package.json')){require('child_process').execSync('npm install',{cwd:'webapp',stdio:'inherit'})}\"",
+    "prestart": "node -e \"const fs=require('fs'); if(!fs.existsSync('webapp/package.json')){console.error('webapp source missing');process.exit(1)}\" && cd webapp && npx vite build",
+    "start": "electron ."
   },
-  "build": {
-    "appId": "com.myra.hub",
-    "productName": "Myra Hub",
-    "directories": { "output": "dist" },
-    "win": {
-      "target": ["nsis", "portable"],
-      "sign": null
-    },
-    "files": [
-      "main.js",
-      "settings.html",
-      "package.json",
-      "webapp-dist/**/*"
-    ],
-    "asar": true
-  },
-  "dependencies": {
-    "ws": "^8.16.0"
-  },
-  "devDependencies": {
-    "electron": "^28.3.3",
-    "electron-builder": "^24.13.3"
-  }
+  "dependencies": { "ws": "^8.16.0" },
+  "devDependencies": { "electron": "^28.3.3" }
 }
