@@ -5,40 +5,25 @@
   "main": "main.js",
   "author": "Myra",
   "scripts": {
+    "build:webapp": "cd webapp && npx vite build",
+    "copy:webapp": "node scripts/copy-webapp.js",
+    "prestart": "npm run build:webapp && npm run copy:webapp",
     "start": "electron .",
-    "dist": "electron-builder --win"
+    "dist": "npm run build:webapp && npm run copy:webapp && electron-builder --win"
   },
   "build": {
     "appId": "com.myra.hub",
     "productName": "Myra Hub",
-    "directories": {
-      "output": "dist"
-    },
+    "directories": { "output": "dist" },
     "win": {
-      "target": [
-        { "target": "nsis", "arch": ["x64"] },
-        { "target": "portable", "arch": ["x64"] }
-      ],
-      "icon": "icon.ico",
-      "sign": null,
-      "signingHashAlgorithms": null
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "Myra Hub",
-      "artifactName": "MyraHub-Setup-${version}.exe"
-    },
-    "portable": {
-      "artifactName": "MyraHub-Portable.exe"
+      "target": ["nsis", "portable"],
+      "sign": null
     },
     "files": [
       "main.js",
       "settings.html",
-      "package.json"
+      "package.json",
+      "webapp-dist/**/*"
     ],
     "asar": true
   },

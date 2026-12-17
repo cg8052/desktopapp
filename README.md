@@ -1,36 +1,32 @@
 # Myra Hub Desktop
 
-Fully bundled desktop app. The GUI is served internally from `webapp-dist`. No external URL.
+One repo. One command.
 
-## Setup (once)
+## One-time setup
 
-1. Build the webapp:
-   ```bat
-   cd webapp
-   node_modules\.bin\vite.cmd build
-   ```
+Clone this repo, then put the webapp source inside it:
 
-2. Copy the static output into the desktop app:
-   ```bat
-   cd ..\desktopapp
-   rmdir /s /q webapp-dist
-   mkdir webapp-dist
-   xcopy /E /I ..\webapp\.vercel\output\static webapp-dist
-   ```
-   Confirm `webapp-dist\index.html` exists.
+```bash
+git clone https://github.com/cg8052/desktopapp.git
+cd desktopapp
+git clone https://github.com/cg8052/webapp.git webapp
+cd webapp && npm install && cd ..
+npm install
+```
 
-3. Install and run:
-   ```bat
-   npm install
-   npm start
-   ```
+## Run (every time after that)
 
-The window loads the GUI from an internal server. The user never deals with a URL.
+```bash
+npm start
+```
+
+This will:
+1. Build the webapp
+2. Copy the output to webapp-dist
+3. Launch the desktop app with the GUI
 
 ## Package
 
-```bat
+```bash
 npm run dist
 ```
-
-Include `webapp-dist` in the build (already configured via files glob if present).
