@@ -71,14 +71,27 @@ function startWebapp() {
   if (!fs.existsSync(path.join(WEBAPP_DIR, 'package.json'))) {
     return Promise.reject(new Error('webapp source missing'));
   }
+  const viteBin = path.join(WEBAPP_DIR, 'node_modules', 'vite', 'bin', 'vite.js');
+  if (!fs.existsSync(viteBin)) {
+    return Promise.reject(new Error('vite not installed in webapp — run npm install'));
+  }
   return new Promise((resolve, reject) => {
-    const cmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-    webappProcess = spawn(cmd, ['vite', 'preview', '--port', String(WEBAPP_PORT), '--host', '127.0.0.1', '--strictPort'], {
+    // Call node + vite.js directly. Avoids shell/cmd.exe entirely.
+    webappProcess = spawn(process.execPath, [
+      viteBin,
+      'preview',
+      '--port', String(WEBAPP_PORT),
+      '--host', '127.0.0.1',
+      '--strictPort'
+    ], {
       cwd: WEBAPP_DIR,
       stdio: 'inherit',
-      shell: true,
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
     });
     webappProcess.on('error', reject);
+    webappProcess.on('exit', code => {
+      if (code && code !== 0) console.error('vite preview exited', code);
+    });
     waitForServer(WEBAPP_URL).then(resolve).catch(reject);
   });
 }
