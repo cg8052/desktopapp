@@ -1,16 +1,21 @@
 const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, nativeImage } = require('electron');
 const path = require('path');
+const { spawn } = require('child_process');
 const WebSocket = require('ws');
 const fs = require('fs');
 const crypto = require('crypto');
+const http = require('http');
 
 // ===== CONFIG =====
 const SERVER_URL   = 'ws://localhost:3000';
 const CLIENT_TOKEN = 'pet-secret-token-change-me';
 const CLIENT_NAME  = 'Pet';
+const WEBAPP_PORT  = 8080;
+const WEBAPP_URL   = `http://localhost:${WEBAPP_PORT}`;
 // ==================
 
 const CLIENT_ID = crypto.randomBytes(8).toString('hex');
+const WEBAPP_DIR = path.join(__dirname, 'webapp');
 
 const LIMITS_FILE = path.join(app.getPath('userData'), 'limits.json');
 let limits = {
@@ -24,6 +29,7 @@ let spentToday = 0;
 let spentWeek = 0;
 let lastDrainTs = 0;
 let reserved = 0;
+let webappProcess = null;
 
 function loadLimits() {
   try {
@@ -65,6 +71,39 @@ let mainWindow = null;
 let settingsWindow = null;
 let ws = null;
 
+function waitForServer(url, timeoutMs = 60000) {
+  return new Promise((resolve, reject) => {
+    const start = Date.now();
+    const check = () => {
+      http.get(url, (res) => {
+        res.resume();
+        resolve();
+      }).on('error', () => {
+        if (Date.now() - start > timeoutMs) return reject(new Error('webapp server timeout'));
+        setTimeout(check, 500);
+      });
+    };
+    check();
+  });
+}
+
+function startWebappServer() {
+  if (!fs.existsSync(WEBAPP_DIR)) {
+    console.error('webapp folder not found at', WEBAPP_DIR);
+    return Promise.reject(new Error('webapp folder missing'));
+  }
+  return new Promise((resolve, reject) => {
+    const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+    webappProcess = spawn(npmCmd, ['run', 'dev', '--', '--port', String(WEBAPP_PORT), '--host', '127.0.0.1'], {
+      cwd: WEBAPP_DIR,
+      stdio: 'inherit',
+      shell: true,
+    });
+    webappProcess.on('error', reject);
+    waitForServer(WEBAPP_URL).then(resolve).catch(reject);
+  });
+}
+
 function createSettingsWindow() {
   settingsWindow = new BrowserWindow({
     width: 420,
@@ -89,19 +128,11 @@ function createMainWindow() {
       contextIsolation: true,
     },
     title: 'Myra Hub',
-    show: true,
+    show: false,
   });
 
-  // Prefer built GUI files bundled with the app
-  const localIndex = path.join(__dirname, 'webapp-dist', 'index.html');
-  if (fs.existsSync(localIndex)) {
-    mainWindow.loadFile(localIndex);
-  } else {
-    // Fallback for development
-    const fallback = process.env.WEBAPP_URL || 'http://localhost:8080';
-    console.log('No local webapp-dist found, loading', fallback);
-    mainWindow.loadURL(fallback);
-  }
+  mainWindow.loadURL(WEBAPP_URL);
+  mainWindow.once('ready-to-show', () => mainWindow.show());
 
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -119,9 +150,7 @@ async function handleCommand(cmd) {
     showNotification('Drain rejected', `${check.reason} — ${cmd.message || ''}`);
     return { ok: false, reason: check.reason };
   }
-
   showNotification('Drain command received', cmd.message || `$${amount}`);
-
   const simulatedSuccess = true;
   if (simulatedSuccess) {
     commit(amount);
@@ -134,13 +163,9 @@ async function handleCommand(cmd) {
 }
 
 function connect() {
-  if (ws) {
-    try { ws.close(); } catch (e) {}
-  }
+  if (ws) try { ws.close(); } catch (e) {}
   ws = new WebSocket(SERVER_URL);
-
   ws.on('open', () => {
-    console.log('Connecting to', SERVER_URL);
     ws.send(JSON.stringify({
       type: 'auth',
       role: 'client',
@@ -149,17 +174,13 @@ function connect() {
       name: CLIENT_NAME
     }));
   });
-
   ws.on('message', async (raw) => {
     let msg;
     try { msg = JSON.parse(raw.toString()); } catch { return; }
-
     if (msg.type === 'auth_ok') {
-      console.log('Authenticated as', msg.id);
       showNotification('Myra Hub', 'Connected');
       return;
     }
-
     if (msg.type === 'drain') {
       const result = await handleCommand(msg);
       if (ws.readyState === WebSocket.OPEN) {
@@ -167,20 +188,23 @@ function connect() {
       }
     }
   });
-
-  ws.on('close', () => {
-    console.log('Disconnected, retrying in 5s...');
-    setTimeout(connect, 5000);
-  });
-
-  ws.on('error', (err) => {
-    console.error('WebSocket error:', err.message);
-  });
+  ws.on('close', () => setTimeout(connect, 5000));
+  ws.on('error', () => {});
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   loadLimits();
   createSettingsWindow();
+
+  try {
+    console.log('Starting webapp server...');
+    await startWebappServer();
+    console.log('Webapp ready');
+  } catch (err) {
+    console.error('Failed to start webapp:', err.message);
+    showNotification('Myra Hub', 'Could not start GUI server');
+  }
+
   createMainWindow();
 
   const icon = nativeImage.createEmpty();
@@ -189,7 +213,7 @@ app.whenReady().then(() => {
     { label: 'Show Hub', click: () => { if (mainWindow) mainWindow.show(); else createMainWindow(); } },
     { label: 'Settings', click: () => settingsWindow.show() },
     { type: 'separator' },
-    { label: 'Quit', click: () => { app.exit(); } },
+    { label: 'Quit', click: () => app.exit() },
   ]);
   tray.setToolTip('Myra Hub');
   tray.setContextMenu(contextMenu);
@@ -199,6 +223,12 @@ app.whenReady().then(() => {
   });
 
   connect();
+});
+
+app.on('before-quit', () => {
+  if (webappProcess) {
+    try { webappProcess.kill(); } catch (e) {}
+  }
 });
 
 ipcMain.handle('get-state', () => ({ limits, spentToday, spentWeek, lastDrainTs, reserved }));

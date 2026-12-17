@@ -1,41 +1,42 @@
-# Myra Hub Desktop
+# Myra Hub Desktop (combined)
 
-Electron app that embeds the Gacha GUI.
+The desktop app starts the webapp GUI automatically.
 
-## One-time setup (include the GUI)
+## One-time setup
 
-1. In the **webapp** repo, build it:
+1. Clone or copy the webapp source into this folder so you have:
+   ```
+   desktopapp/
+     webapp/          <-- full webapp repo contents
+     main.js
+     package.json
+     ...
+   ```
+
+2. Install webapp dependencies (once):
+   ```bash
+   cd webapp
+   npm install
+   cd ..
+   ```
+
+3. Install desktop dependencies:
    ```bash
    npm install
-   npm run build
-   ```
-   This creates a `dist` (or `.vercel/output` / similar) folder with static files.
-
-2. Copy the built files into this repo:
-   ```bash
-   # From the desktopapp folder
-   mkdir webapp-dist
-   # Copy the contents of the webapp build output into webapp-dist/
-   # Example (adjust path to your actual build folder):
-   xcopy /E /I ..\webapp\dist webapp-dist
-   ```
-   The important file is `webapp-dist/index.html`.
-
-3. Then in desktopapp:
-   ```bash
-   npm install
-   npm start
    ```
 
-The main window will load the local GUI. No separate webapp server needed.
+## Run
 
-## Build the installer
+```bash
+npm start
+```
+
+Electron will start the Vite server inside `webapp/` and open the GUI window. Tray still has Settings.
+
+## Package
 
 ```bash
 npm run dist
 ```
 
-The `webapp-dist` folder will be included in the packaged app.
-
-## Tray
-Settings and Quit stay in the system tray.
+(Note: the packaged exe still needs the `webapp` folder and its `node_modules` next to it, or we can refine packaging later.)
