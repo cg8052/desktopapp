@@ -5,6 +5,7 @@
   "main": "main.js",
   "author": "Myra",
   "scripts": {
+    "postinstall": "cd webapp && npm install",
     "build:webapp": "cd webapp && npx vite build",
     "copy:webapp": "node scripts/copy-webapp.js",
     "prestart": "npm run build:webapp && npm run copy:webapp",

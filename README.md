@@ -1,29 +1,25 @@
 # Myra Hub Desktop
 
-One repo. One command.
+One repo. One install. One start.
 
-## One-time setup
-
-Clone this repo, then put the webapp source inside it:
+## Setup
 
 ```bash
 git clone https://github.com/cg8052/desktopapp.git
 cd desktopapp
 git clone https://github.com/cg8052/webapp.git webapp
-cd webapp && npm install && cd ..
 npm install
 ```
 
-## Run (every time after that)
+`npm install` installs both the desktop app and the webapp dependencies.
+
+## Run
 
 ```bash
 npm start
 ```
 
-This will:
-1. Build the webapp
-2. Copy the output to webapp-dist
-3. Launch the desktop app with the GUI
+Builds the GUI, copies it, and launches the desktop app.
 
 ## Package
 
