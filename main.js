@@ -12,7 +12,15 @@ const CLIENT_NAME  = 'Pet';
 const WEBAPP_PORT  = 4173;
 const WEBAPP_URL   = `http://127.0.0.1:${WEBAPP_PORT}`;
 const CLIENT_ID = crypto.randomBytes(8).toString('hex');
-const WEBAPP_DIR = path.join(__dirname, 'webapp');
+
+// In dev: ./webapp   In packaged app: resources/webapp
+function getWebappDir() {
+  if (app.isPackaged) {
+    return path.join(process.resourcesPath, 'webapp');
+  }
+  return path.join(__dirname, 'webapp');
+}
+const WEBAPP_DIR = getWebappDir();
 
 const LIMITS_FILE = path.join(app.getPath('userData'), 'limits.json');
 let limits = { enabled: false, maxSingle: 20, dailyCap: 100, weeklyCap: 300, cooldownMs: 30 * 60 * 1000 };
@@ -54,13 +62,13 @@ function release(amount) {
   reserved = Math.max(0, reserved - amount);
 }
 
-function waitForServer(url, timeoutMs = 90000) {
+function waitForServer(url, timeoutMs = 120000) {
   return new Promise((resolve, reject) => {
     const start = Date.now();
     const check = () => {
       http.get(url, res => { res.resume(); resolve(); }).on('error', () => {
         if (Date.now() - start > timeoutMs) return reject(new Error('timeout waiting for GUI'));
-        setTimeout(check, 400);
+        setTimeout(check, 500);
       });
     };
     check();
@@ -68,30 +76,25 @@ function waitForServer(url, timeoutMs = 90000) {
 }
 
 function startWebapp() {
-  if (!fs.existsSync(path.join(WEBAPP_DIR, 'package.json'))) {
-    return Promise.reject(new Error('webapp source missing'));
-  }
   const viteBin = path.join(WEBAPP_DIR, 'node_modules', 'vite', 'bin', 'vite.js');
   if (!fs.existsSync(viteBin)) {
-    return Promise.reject(new Error('vite not installed in webapp — run npm install'));
+    return Promise.reject(new Error('vite missing at ' + viteBin));
   }
   return new Promise((resolve, reject) => {
-    // Call node + vite.js directly. Avoids shell/cmd.exe entirely.
-    webappProcess = spawn(process.execPath, [
-      viteBin,
-      'preview',
+    const nodePath = process.execPath;
+    webappProcess = spawn(nodePath, [
+      viteBin, 'preview',
       '--port', String(WEBAPP_PORT),
       '--host', '127.0.0.1',
       '--strictPort'
     ], {
       cwd: WEBAPP_DIR,
-      stdio: 'inherit',
+      stdio: 'pipe',
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
     });
+    webappProcess.stdout && webappProcess.stdout.on('data', d => console.log('[vite]', d.toString()));
+    webappProcess.stderr && webappProcess.stderr.on('data', d => console.error('[vite]', d.toString()));
     webappProcess.on('error', reject);
-    webappProcess.on('exit', code => {
-      if (code && code !== 0) console.error('vite preview exited', code);
-    });
     waitForServer(WEBAPP_URL).then(resolve).catch(reject);
   });
 }
@@ -156,7 +159,7 @@ app.whenReady().then(async () => {
   loadLimits();
   createSettingsWindow();
   try {
-    console.log('Starting GUI server...');
+    console.log('Webapp dir:', WEBAPP_DIR);
     await startWebapp();
     createMainWindow();
   } catch (err) {
