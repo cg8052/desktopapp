@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Myra Hub</title>
+  <style>
+    html, body {
+      margin: 0; height: 100%;
+      background: #0e0e0e;
+      color: #eee;
+      font-family: system-ui, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      user-select: none;
+    }
+    h1 { font-weight: 500; letter-spacing: 0.05em; margin: 0 0 12px; }
+    .sub { color: #888; font-size: 14px; }
+    .spinner {
+      width: 28px; height: 28px;
+      border: 2px solid #333;
+      border-top-color: #a83858;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin-bottom: 20px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="spinner"></div>
+  <h1>Myra Hub</h1>
+  <div class="sub">Starting…</div>
+</body>
+</html>

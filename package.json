@@ -6,7 +6,6 @@
   "author": "Myra",
   "scripts": {
     "postinstall": "node -e \"const fs=require('fs'); if(fs.existsSync('webapp/package.json')){require('child_process').execSync('npm install',{cwd:'webapp',stdio:'inherit'})}\"",
-    "prestart": "node -e \"const fs=require('fs'); if(!fs.existsSync('webapp/package.json')) process.exit(0)\" && cd webapp && npx vite build",
     "start": "electron .",
     "dist": "cd webapp && npx vite build && cd .. && electron-builder --win"
   },
@@ -15,23 +14,13 @@
     "productName": "Myra Hub",
     "directories": { "output": "dist" },
     "win": {
-      "target": [
-        { "target": "portable", "arch": ["x64"] }
-      ],
+      "target": [{ "target": "portable", "arch": ["x64"] }],
       "sign": null,
       "artifactName": "MyraHub-Portable.exe"
     },
-    "files": [
-      "main.js",
-      "settings.html",
-      "package.json"
-    ],
+    "files": ["main.js", "settings.html", "splash.html", "package.json"],
     "extraResources": [
-      {
-        "from": "webapp",
-        "to": "webapp",
-        "filter": ["**/*", "!node_modules/.cache/**"]
-      }
+      { "from": "webapp", "to": "webapp", "filter": ["**/*", "!node_modules/.cache/**"] }
     ],
     "asar": true
   },
