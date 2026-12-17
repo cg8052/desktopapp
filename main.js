@@ -13,14 +13,18 @@ const WEBAPP_PORT  = 4173;
 const WEBAPP_URL   = `http://127.0.0.1:${WEBAPP_PORT}`;
 const CLIENT_ID = crypto.randomBytes(8).toString('hex');
 
-// In dev: ./webapp   In packaged app: resources/webapp
 function getWebappDir() {
-  if (app.isPackaged) {
-    return path.join(process.resourcesPath, 'webapp');
-  }
+  if (app.isPackaged) return path.join(process.resourcesPath, 'webapp');
   return path.join(__dirname, 'webapp');
 }
 const WEBAPP_DIR = getWebappDir();
+
+const LOG_FILE = path.join(app.getPath('userData'), 'myra-hub.log');
+function log(...args) {
+  const line = new Date().toISOString() + ' ' + args.map(a => typeof a === 'string' ? a : JSON.stringify(a)).join(' ') + '\n';
+  try { fs.appendFileSync(LOG_FILE, line); } catch {}
+  console.log(...args);
+}
 
 const LIMITS_FILE = path.join(app.getPath('userData'), 'limits.json');
 let limits = { enabled: false, maxSingle: 20, dailyCap: 100, weeklyCap: 300, cooldownMs: 30 * 60 * 1000 };
@@ -62,7 +66,7 @@ function release(amount) {
   reserved = Math.max(0, reserved - amount);
 }
 
-function waitForServer(url, timeoutMs = 120000) {
+function waitForServer(url, timeoutMs = 60000) {
   return new Promise((resolve, reject) => {
     const start = Date.now();
     const check = () => {
@@ -77,25 +81,28 @@ function waitForServer(url, timeoutMs = 120000) {
 
 function startWebapp() {
   const viteBin = path.join(WEBAPP_DIR, 'node_modules', 'vite', 'bin', 'vite.js');
+  log('WEBAPP_DIR', WEBAPP_DIR);
+  log('viteBin exists', fs.existsSync(viteBin), viteBin);
+  log('package.json exists', fs.existsSync(path.join(WEBAPP_DIR, 'package.json')));
   if (!fs.existsSync(viteBin)) {
     return Promise.reject(new Error('vite missing at ' + viteBin));
   }
   return new Promise((resolve, reject) => {
-    const nodePath = process.execPath;
-    webappProcess = spawn(nodePath, [
+    webappProcess = spawn(process.execPath, [
       viteBin, 'preview',
       '--port', String(WEBAPP_PORT),
       '--host', '127.0.0.1',
       '--strictPort'
     ], {
       cwd: WEBAPP_DIR,
-      stdio: 'pipe',
+      stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
     });
-    webappProcess.stdout && webappProcess.stdout.on('data', d => console.log('[vite]', d.toString()));
-    webappProcess.stderr && webappProcess.stderr.on('data', d => console.error('[vite]', d.toString()));
-    webappProcess.on('error', reject);
-    waitForServer(WEBAPP_URL).then(resolve).catch(reject);
+    webappProcess.stdout.on('data', d => log('[vite stdout]', d.toString()));
+    webappProcess.stderr.on('data', d => log('[vite stderr]', d.toString()));
+    webappProcess.on('error', err => { log('spawn error', err.message); reject(err); });
+    webappProcess.on('exit', code => log('vite exited', code));
+    waitForServer(WEBAPP_URL).then(() => { log('GUI server ready'); resolve(); }).catch(err => { log('wait failed', err.message); reject(err); });
   });
 }
 
@@ -156,15 +163,16 @@ function connect() {
 }
 
 app.whenReady().then(async () => {
+  log('App ready. Packaged:', app.isPackaged);
+  log('Log file:', LOG_FILE);
   loadLimits();
   createSettingsWindow();
   try {
-    console.log('Webapp dir:', WEBAPP_DIR);
     await startWebapp();
     createMainWindow();
   } catch (err) {
-    console.error(err);
-    showNotification('Myra Hub', 'Could not start GUI: ' + err.message);
+    log('Failed to start GUI:', err.message);
+    showNotification('Myra Hub', 'Could not start GUI: ' + err.message + '\nSee log: ' + LOG_FILE);
   }
   const icon = nativeImage.createEmpty();
   tray = new Tray(icon);
@@ -172,6 +180,7 @@ app.whenReady().then(async () => {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Show Hub', click: () => mainWindow ? mainWindow.show() : createMainWindow() },
     { label: 'Settings', click: () => settingsWindow.show() },
+    { label: 'Open Log', click: () => require('electron').shell.openPath(LOG_FILE) },
     { type: 'separator' },
     { label: 'Quit', click: () => app.exit() },
   ]));
