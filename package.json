@@ -14,9 +14,19 @@
     "productName": "Myra Hub",
     "directories": { "output": "dist" },
     "win": {
-      "target": [{ "target": "portable", "arch": ["x64"] }],
+      "target": [
+        { "target": "nsis", "arch": ["x64"] }
+      ],
       "sign": null,
-      "artifactName": "MyraHub-Portable.exe"
+      "artifactName": "MyraHub-Setup-${version}.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Myra Hub"
     },
     "files": ["main.js", "settings.html", "splash.html", "package.json"],
     "extraResources": [
