@@ -36,23 +36,18 @@
         "filter": [
           "**/*",
           "!node_modules/.cache/**",
+          "!node_modules/**/*.map",
+          "!node_modules/**/*.md",
           "!node_modules/**/test/**",
           "!node_modules/**/tests/**",
-          "!node_modules/**/*.md",
-          "!node_modules/**/*.map",
           "!node_modules/**/README*",
           "!node_modules/**/CHANGELOG*",
           "!node_modules/**/LICENSE*",
           "!node_modules/**/.github/**",
-          "!**/*.map",
-          "!src/**",
-          "!scripts/**",
-          "!public/**",
           "!attachments/**",
           "!screenshots/**",
           "!saved/**",
-          "!.git/**",
-          "!*.log"
+          "!.git/**"
         ]
       }
     ],
