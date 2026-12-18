@@ -6,17 +6,16 @@
   "author": "Myra",
   "scripts": {
     "postinstall": "node -e \"const fs=require('fs'); if(fs.existsSync('webapp/package.json')){require('child_process').execSync('npm install',{cwd:'webapp',stdio:'inherit'})}\"",
-    "start": "electron .",
-    "dist": "cd webapp && npx vite build && cd .. && electron-builder --win"
+    "build:static": "cd webapp && npx vite build && cd .. && node scripts/copy-static.js",
+    "start": "npm run build:static && electron .",
+    "dist": "npm run build:static && electron-builder --win"
   },
   "build": {
     "appId": "com.myra.hub",
     "productName": "Myra Hub",
     "directories": { "output": "dist" },
     "win": {
-      "target": [
-        { "target": "nsis", "arch": ["x64"] }
-      ],
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
       "sign": null,
       "artifactName": "MyraHub-Setup-${version}.exe"
     },
@@ -30,26 +29,7 @@
     },
     "files": ["main.js", "settings.html", "splash.html", "package.json"],
     "extraResources": [
-      {
-        "from": "webapp",
-        "to": "webapp",
-        "filter": [
-          "**/*",
-          "!node_modules/.cache/**",
-          "!node_modules/**/*.map",
-          "!node_modules/**/*.md",
-          "!node_modules/**/test/**",
-          "!node_modules/**/tests/**",
-          "!node_modules/**/README*",
-          "!node_modules/**/CHANGELOG*",
-          "!node_modules/**/LICENSE*",
-          "!node_modules/**/.github/**",
-          "!attachments/**",
-          "!screenshots/**",
-          "!saved/**",
-          "!.git/**"
-        ]
-      }
+      { "from": "webapp-static", "to": "webapp-static" }
     ],
     "asar": true
   },

@@ -1,6 +1,5 @@
 const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, nativeImage } = require('electron');
 const path = require('path');
-const { spawn } = require('child_process');
 const fs = require('fs');
 const http = require('http');
 const crypto = require('crypto');
@@ -9,15 +8,14 @@ const WebSocket = require('ws');
 const SERVER_URL   = 'ws://localhost:3000';
 const CLIENT_TOKEN = 'pet-secret-token-change-me';
 const CLIENT_NAME  = 'Pet';
-const WEBAPP_PORT  = 4173;
-const WEBAPP_URL   = `http://127.0.0.1:${WEBAPP_PORT}`;
 const CLIENT_ID = crypto.randomBytes(8).toString('hex');
 
-function getWebappDir() {
-  if (app.isPackaged) return path.join(process.resourcesPath, 'webapp');
-  return path.join(__dirname, 'webapp');
+function getStaticDir() {
+  const base = app.isPackaged
+    ? path.join(process.resourcesPath, 'webapp-static')
+    : path.join(__dirname, 'webapp', '.vercel', 'output', 'static');
+  return base;
 }
-const WEBAPP_DIR = getWebappDir();
 
 const LOG_FILE = path.join(app.getPath('userData'), 'myra-hub.log');
 function log(...args) {
@@ -29,7 +27,8 @@ function log(...args) {
 const LIMITS_FILE = path.join(app.getPath('userData'), 'limits.json');
 let limits = { enabled: false, maxSingle: 20, dailyCap: 100, weeklyCap: 300, cooldownMs: 30 * 60 * 1000 };
 let spentToday = 0, spentWeek = 0, lastDrainTs = 0, reserved = 0;
-let webappProcess = null;
+let staticServer = null;
+let staticPort = 0;
 let splashWindow = null;
 
 function loadLimits() {
@@ -67,41 +66,57 @@ function release(amount) {
   reserved = Math.max(0, reserved - amount);
 }
 
-function waitForServer(url, timeoutMs = 90000) {
-  return new Promise((resolve, reject) => {
-    const start = Date.now();
-    const check = () => {
-      http.get(url, res => { res.resume(); resolve(); }).on('error', () => {
-        if (Date.now() - start > timeoutMs) return reject(new Error('timeout waiting for GUI'));
-        setTimeout(check, 250);
-      });
-    };
-    check();
-  });
+function mime(ext) {
+  return {
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'text/javascript',
+    '.mjs': 'text/javascript',
+    '.css': 'text/css',
+    '.json': 'application/json',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.webp': 'image/webp',
+    '.svg': 'image/svg+xml',
+    '.mp3': 'audio/mpeg',
+    '.woff2': 'font/woff2',
+    '.ico': 'image/x-icon',
+  }[ext.toLowerCase()] || 'application/octet-stream';
 }
 
-function startWebapp() {
-  const viteBin = path.join(WEBAPP_DIR, 'node_modules', 'vite', 'bin', 'vite.js');
-  log('WEBAPP_DIR', WEBAPP_DIR);
-  log('viteBin exists', fs.existsSync(viteBin));
-  if (!fs.existsSync(viteBin)) {
-    return Promise.reject(new Error('vite missing'));
-  }
+function startStaticServer(staticDir) {
   return new Promise((resolve, reject) => {
-    webappProcess = spawn(process.execPath, [
-      viteBin, 'preview',
-      '--port', String(WEBAPP_PORT),
-      '--host', '127.0.0.1',
-      '--strictPort'
-    ], {
-      cwd: WEBAPP_DIR,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+    if (!fs.existsSync(staticDir)) {
+      return reject(new Error('static dir missing: ' + staticDir));
+    }
+    staticServer = http.createServer((req, res) => {
+      let urlPath = decodeURIComponent(req.url.split('?')[0]);
+      if (urlPath === '/') urlPath = '/index.html';
+      const safe = path.normalize(urlPath).replace(/^(\.\.(\/|\\|$))+/, '');
+      let filePath = path.join(staticDir, safe);
+      if (!filePath.startsWith(staticDir)) {
+        res.writeHead(403); res.end(); return;
+      }
+      fs.readFile(filePath, (err, data) => {
+        if (err) {
+          const fallback = path.join(staticDir, 'index.html');
+          fs.readFile(fallback, (e2, html) => {
+            if (e2) { res.writeHead(404); res.end('Not found'); return; }
+            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+            res.end(html);
+          });
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': mime(path.extname(filePath)) });
+        res.end(data);
+      });
     });
-    webappProcess.stdout.on('data', d => log('[vite]', d.toString().trim()));
-    webappProcess.stderr.on('data', d => log('[vite]', d.toString().trim()));
-    webappProcess.on('error', reject);
-    waitForServer(WEBAPP_URL).then(resolve).catch(reject);
+    staticServer.listen(0, '127.0.0.1', () => {
+      staticPort = staticServer.address().port;
+      log('Static server on', staticPort, 'serving', staticDir);
+      resolve(staticPort);
+    });
+    staticServer.on('error', reject);
   });
 }
 
@@ -109,15 +124,8 @@ let tray, mainWindow, settingsWindow, ws;
 
 function createSplash() {
   splashWindow = new BrowserWindow({
-    width: 420,
-    height: 280,
-    frame: false,
-    transparent: false,
-    resizable: false,
-    center: true,
-    alwaysOnTop: true,
-    webPreferences: { nodeIntegration: false },
-    title: 'Myra Hub',
+    width: 420, height: 280, frame: false, resizable: false, center: true, alwaysOnTop: true,
+    webPreferences: { nodeIntegration: false }, title: 'Myra Hub',
   });
   splashWindow.loadFile('splash.html');
 }
@@ -138,12 +146,10 @@ function createMainWindow() {
     webPreferences: { nodeIntegration: false, contextIsolation: true },
     title: 'Myra Hub', show: false,
   });
-  mainWindow.loadURL(WEBAPP_URL);
+  const url = `http://127.0.0.1:${staticPort}/`;
+  mainWindow.loadURL(url);
   mainWindow.once('ready-to-show', () => {
-    if (splashWindow) {
-      splashWindow.close();
-      splashWindow = null;
-    }
+    if (splashWindow) { splashWindow.close(); splashWindow = null; }
     mainWindow.show();
   });
   mainWindow.on('closed', () => { mainWindow = null; });
@@ -188,10 +194,12 @@ app.whenReady().then(async () => {
   createSplash();
   createSettingsWindow();
   try {
-    await startWebapp();
+    const staticDir = getStaticDir();
+    log('Static dir', staticDir, 'exists', fs.existsSync(staticDir));
+    await startStaticServer(staticDir);
     createMainWindow();
   } catch (err) {
-    log('Failed to start GUI:', err.message);
+    log('Failed:', err.message);
     if (splashWindow) splashWindow.close();
     showNotification('Myra Hub', 'Could not start GUI: ' + err.message);
   }
@@ -209,7 +217,7 @@ app.whenReady().then(async () => {
   connect();
 });
 
-app.on('before-quit', () => { if (webappProcess) try { webappProcess.kill(); } catch {} });
+app.on('before-quit', () => { if (staticServer) staticServer.close(); });
 
 ipcMain.handle('get-state', () => ({ limits, spentToday, spentWeek, lastDrainTs, reserved }));
 ipcMain.handle('set-limits', (e, patch) => { Object.assign(limits, patch); saveLimits(); return true; });
