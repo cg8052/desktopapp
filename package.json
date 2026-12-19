@@ -6,9 +6,9 @@
   "author": "Myra",
   "scripts": {
     "postinstall": "node -e \"const fs=require('fs'); if(fs.existsSync('webapp/package.json')){require('child_process').execSync('npm install',{cwd:'webapp',stdio:'inherit'})}\"",
-    "build:static": "cd webapp && npx vite build && cd .. && node scripts/copy-static.js",
-    "start": "npm run build:static && electron .",
-    "dist": "npm run build:static && electron-builder --win"
+    "build:nitro": "cd webapp && npx vite build",
+    "start": "npm run build:nitro && electron .",
+    "dist": "npm run build:nitro && electron-builder --win"
   },
   "build": {
     "appId": "com.myra.hub",
@@ -29,7 +29,17 @@
     },
     "files": ["main.js", "settings.html", "splash.html", "package.json"],
     "extraResources": [
-      { "from": "webapp-static", "to": "webapp-static" }
+      {
+        "from": "webapp",
+        "to": "webapp",
+        "filter": [
+          ".output/**/*",
+          ".vercel/output/**/*",
+          "package.json",
+          "!node_modules/**",
+          "!**/*.map"
+        ]
+      }
     ],
     "asar": true
   },

@@ -1,10 +1,23 @@
-# Myra Hub Desktop
+# Myra Hub — Nitro server mode
+
+Electron starts the Nitro production server and loads the GUI from it.
+
+## Build for Node server output
+
+The webapp currently uses the Vercel Nitro preset. For a self-contained desktop server, build with a Node preset.
+
+In `webapp/vite.config.ts`, temporarily set the Nitro preset to `node-server` (or `node`), then:
 
 ```powershell
-npm install
-npm start
+npm run dist
 ```
 
-`npm start` builds the webapp (if needed) and launches Electron, which starts the GUI server internally and opens the window.
+The app looks for:
+- `webapp/.output/server/index.mjs` (preferred)
+- or the Vercel server function entry
 
-Requires a `webapp/` folder with the source (package.json, src, etc.).
+## Run
+
+```powershell
+npm start
+```

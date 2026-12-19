@@ -1,5 +1,6 @@
 const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, nativeImage } = require('electron');
 const path = require('path');
+const { spawn } = require('child_process');
 const fs = require('fs');
 const http = require('http');
 const crypto = require('crypto');
@@ -8,13 +9,14 @@ const WebSocket = require('ws');
 const SERVER_URL   = 'ws://localhost:3000';
 const CLIENT_TOKEN = 'pet-secret-token-change-me';
 const CLIENT_NAME  = 'Pet';
+const NITRO_PORT   = 3001;
+const GUI_URL      = `http://127.0.0.1:${NITRO_PORT}`;
 const CLIENT_ID = crypto.randomBytes(8).toString('hex');
 
-function getStaticDir() {
-  const base = app.isPackaged
-    ? path.join(process.resourcesPath, 'webapp-static')
-    : path.join(__dirname, 'webapp', '.vercel', 'output', 'static');
-  return base;
+function getWebappRoot() {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, 'webapp')
+    : path.join(__dirname, 'webapp');
 }
 
 const LOG_FILE = path.join(app.getPath('userData'), 'myra-hub.log');
@@ -27,8 +29,7 @@ function log(...args) {
 const LIMITS_FILE = path.join(app.getPath('userData'), 'limits.json');
 let limits = { enabled: false, maxSingle: 20, dailyCap: 100, weeklyCap: 300, cooldownMs: 30 * 60 * 1000 };
 let spentToday = 0, spentWeek = 0, lastDrainTs = 0, reserved = 0;
-let staticServer = null;
-let staticPort = 0;
+let nitroProcess = null;
 let splashWindow = null;
 
 function loadLimits() {
@@ -66,57 +67,56 @@ function release(amount) {
   reserved = Math.max(0, reserved - amount);
 }
 
-function mime(ext) {
-  return {
-    '.html': 'text/html; charset=utf-8',
-    '.js': 'text/javascript',
-    '.mjs': 'text/javascript',
-    '.css': 'text/css',
-    '.json': 'application/json',
-    '.png': 'image/png',
-    '.jpg': 'image/jpeg',
-    '.jpeg': 'image/jpeg',
-    '.webp': 'image/webp',
-    '.svg': 'image/svg+xml',
-    '.mp3': 'audio/mpeg',
-    '.woff2': 'font/woff2',
-    '.ico': 'image/x-icon',
-  }[ext.toLowerCase()] || 'application/octet-stream';
+function waitForServer(url, timeoutMs = 60000) {
+  return new Promise((resolve, reject) => {
+    const start = Date.now();
+    const check = () => {
+      http.get(url, res => { res.resume(); resolve(); }).on('error', () => {
+        if (Date.now() - start > timeoutMs) return reject(new Error('timeout waiting for Nitro'));
+        setTimeout(check, 300);
+      });
+    };
+    check();
+  });
 }
 
-function startStaticServer(staticDir) {
+function findNitroEntry(root) {
+  const candidates = [
+    path.join(root, '.output', 'server', 'index.mjs'),
+    path.join(root, '.output', 'server', 'index.js'),
+    path.join(root, '.vercel', 'output', 'functions', '__server.func', 'index.mjs'),
+  ];
+  for (const p of candidates) {
+    if (fs.existsSync(p)) return p;
+  }
+  return null;
+}
+
+function startNitro() {
+  const root = getWebappRoot();
+  const entry = findNitroEntry(root);
+  log('webapp root', root);
+  log('nitro entry', entry);
+  if (!entry) {
+    return Promise.reject(new Error('Nitro server entry not found. Build with node-server preset.'));
+  }
   return new Promise((resolve, reject) => {
-    if (!fs.existsSync(staticDir)) {
-      return reject(new Error('static dir missing: ' + staticDir));
-    }
-    staticServer = http.createServer((req, res) => {
-      let urlPath = decodeURIComponent(req.url.split('?')[0]);
-      if (urlPath === '/') urlPath = '/index.html';
-      const safe = path.normalize(urlPath).replace(/^(\.\.(\/|\\|$))+/, '');
-      let filePath = path.join(staticDir, safe);
-      if (!filePath.startsWith(staticDir)) {
-        res.writeHead(403); res.end(); return;
-      }
-      fs.readFile(filePath, (err, data) => {
-        if (err) {
-          const fallback = path.join(staticDir, 'index.html');
-          fs.readFile(fallback, (e2, html) => {
-            if (e2) { res.writeHead(404); res.end('Not found'); return; }
-            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-            res.end(html);
-          });
-          return;
-        }
-        res.writeHead(200, { 'Content-Type': mime(path.extname(filePath)) });
-        res.end(data);
-      });
+    nitroProcess = spawn(process.execPath, [entry], {
+      cwd: path.dirname(entry),
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: {
+        ...process.env,
+        ELECTRON_RUN_AS_NODE: '1',
+        PORT: String(NITRO_PORT),
+        NITRO_PORT: String(NITRO_PORT),
+        HOST: '127.0.0.1',
+      },
     });
-    staticServer.listen(0, '127.0.0.1', () => {
-      staticPort = staticServer.address().port;
-      log('Static server on', staticPort, 'serving', staticDir);
-      resolve(staticPort);
-    });
-    staticServer.on('error', reject);
+    nitroProcess.stdout.on('data', d => log('[nitro]', d.toString().trim()));
+    nitroProcess.stderr.on('data', d => log('[nitro]', d.toString().trim()));
+    nitroProcess.on('error', reject);
+    nitroProcess.on('exit', code => log('nitro exited', code));
+    waitForServer(GUI_URL).then(resolve).catch(reject);
   });
 }
 
@@ -146,8 +146,7 @@ function createMainWindow() {
     webPreferences: { nodeIntegration: false, contextIsolation: true },
     title: 'Myra Hub', show: false,
   });
-  const url = `http://127.0.0.1:${staticPort}/`;
-  mainWindow.loadURL(url);
+  mainWindow.loadURL(GUI_URL);
   mainWindow.once('ready-to-show', () => {
     if (splashWindow) { splashWindow.close(); splashWindow = null; }
     mainWindow.show();
@@ -194,9 +193,7 @@ app.whenReady().then(async () => {
   createSplash();
   createSettingsWindow();
   try {
-    const staticDir = getStaticDir();
-    log('Static dir', staticDir, 'exists', fs.existsSync(staticDir));
-    await startStaticServer(staticDir);
+    await startNitro();
     createMainWindow();
   } catch (err) {
     log('Failed:', err.message);
@@ -217,7 +214,7 @@ app.whenReady().then(async () => {
   connect();
 });
 
-app.on('before-quit', () => { if (staticServer) staticServer.close(); });
+app.on('before-quit', () => { if (nitroProcess) try { nitroProcess.kill(); } catch {} });
 
 ipcMain.handle('get-state', () => ({ limits, spentToday, spentWeek, lastDrainTs, reserved }));
 ipcMain.handle('set-limits', (e, patch) => { Object.assign(limits, patch); saveLimits(); return true; });
