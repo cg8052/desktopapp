@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, nativeImage, shell } = require('electron');
 const path = require('path');
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -11,6 +11,7 @@ const CLIENT_TOKEN = 'pet-secret-token-change-me';
 const CLIENT_NAME  = 'Pet';
 const NITRO_PORT   = 3001;
 const GUI_URL      = `http://127.0.0.1:${NITRO_PORT}`;
+const THRONE_URL   = 'https://throne.com/officialgoddessmyra';
 const CLIENT_ID = crypto.randomBytes(8).toString('hex');
 
 function getWebappRoot() {
@@ -166,6 +167,13 @@ async function handleCommand(cmd) {
     return { ok: false, reason: check.reason };
   }
   showNotification('Drain command received', cmd.message || `$${amount}`);
+  // Open Throne page in default browser
+  try {
+    await shell.openExternal(THRONE_URL);
+    log('Opened Throne page for $' + amount);
+  } catch (e) {
+    log('Failed to open Throne:', e.message);
+  }
   commit(amount);
   showNotification('Drain complete', `$${amount}`);
   return { ok: true, amount };
