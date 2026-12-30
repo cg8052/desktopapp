@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, nativeImage, shell } = require('electron');
+const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, nativeImage, session } = require('electron');
 const path = require('path');
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -32,6 +32,7 @@ let limits = { enabled: false, maxSingle: 20, dailyCap: 100, weeklyCap: 300, coo
 let spentToday = 0, spentWeek = 0, lastDrainTs = 0, reserved = 0;
 let nitroProcess = null;
 let splashWindow = null;
+let throneWindow = null;
 
 function loadLimits() {
   try {
@@ -121,6 +122,45 @@ function startNitro() {
   });
 }
 
+function openThroneWindow(amount) {
+  const throneSession = session.fromPartition('persist:throne');
+  if (throneWindow && !throneWindow.isDestroyed()) {
+    throneWindow.focus();
+  } else {
+    throneWindow = new BrowserWindow({
+      width: 1100,
+      height: 800,
+      title: 'Throne — Myra',
+      webPreferences: {
+        session: throneSession,
+        nodeIntegration: false,
+        contextIsolation: true,
+      },
+    });
+    throneWindow.on('closed', () => { throneWindow = null; });
+  }
+  throneWindow.loadURL(THRONE_URL);
+  throneWindow.webContents.on('did-finish-load', async () => {
+    try {
+      const enginePath = path.join(__dirname, 'throne-engine.js');
+      if (fs.existsSync(enginePath)) {
+        const code = fs.readFileSync(enginePath, 'utf8');
+        await throneWindow.webContents.executeJavaScript(code);
+        log('Injected throne-engine');
+        // Call the engine to pick closest gift
+        const result = await throneWindow.webContents.executeJavaScript(
+          `window.ThroneEngine && window.ThroneEngine.buy ? window.ThroneEngine.buy({ amount: ${amount} }) : Promise.resolve({ ok: false, reason: 'engine missing' })`
+        );
+        log('ThroneEngine result', result);
+      } else {
+        log('throne-engine.js not found');
+      }
+    } catch (e) {
+      log('Engine injection error', e.message);
+    }
+  });
+}
+
 let tray, mainWindow, settingsWindow, ws;
 
 function createSplash() {
@@ -167,13 +207,7 @@ async function handleCommand(cmd) {
     return { ok: false, reason: check.reason };
   }
   showNotification('Drain command received', cmd.message || `$${amount}`);
-  // Open Throne page in default browser
-  try {
-    await shell.openExternal(THRONE_URL);
-    log('Opened Throne page for $' + amount);
-  } catch (e) {
-    log('Failed to open Throne:', e.message);
-  }
+  openThroneWindow(amount);
   commit(amount);
   showNotification('Drain complete', `$${amount}`);
   return { ok: true, amount };
