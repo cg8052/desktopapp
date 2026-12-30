@@ -134,7 +134,7 @@ async function openThroneWindow(amount) {
       webPreferences: {
         session: throneSession,
         nodeIntegration: false,
-        contextIsolation: false, // needed so injected engine can set window.ThroneEngine
+        contextIsolation: false,
       },
     });
     throneWindow.on('closed', () => { throneWindow = null; });
@@ -156,7 +156,6 @@ async function openThroneWindow(amount) {
     await throneWindow.webContents.executeJavaScript(code);
     log('Injected throne-engine');
 
-    // Extra wait for engine to initialize
     await new Promise(r => setTimeout(r, 1000));
 
     const hasEngine = await throneWindow.webContents.executeJavaScript(
@@ -166,7 +165,7 @@ async function openThroneWindow(amount) {
 
     if (hasEngine) {
       const result = await throneWindow.webContents.executeJavaScript(
-        `window.ThroneEngine.buy({ amount: ${amount}, dryRun: true })`
+        `window.ThroneEngine.buy({ amount: ${amount} })`
       );
       log('ThroneEngine.buy result:', JSON.stringify(result));
     } else {
