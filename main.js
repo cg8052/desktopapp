@@ -122,7 +122,7 @@ function startNitro() {
   });
 }
 
-function openThroneWindow(amount) {
+async function openThroneWindow(amount) {
   const throneSession = session.fromPartition('persist:throne');
   if (throneWindow && !throneWindow.isDestroyed()) {
     throneWindow.focus();
@@ -134,31 +134,47 @@ function openThroneWindow(amount) {
       webPreferences: {
         session: throneSession,
         nodeIntegration: false,
-        contextIsolation: true,
+        contextIsolation: false, // needed so injected engine can set window.ThroneEngine
       },
     });
     throneWindow.on('closed', () => { throneWindow = null; });
   }
+
   throneWindow.loadURL(THRONE_URL);
-  throneWindow.webContents.on('did-finish-load', async () => {
-    try {
-      const enginePath = path.join(__dirname, 'throne-engine.js');
-      if (fs.existsSync(enginePath)) {
-        const code = fs.readFileSync(enginePath, 'utf8');
-        await throneWindow.webContents.executeJavaScript(code);
-        log('Injected throne-engine');
-        // Call the engine to pick closest gift
-        const result = await throneWindow.webContents.executeJavaScript(
-          `window.ThroneEngine && window.ThroneEngine.buy ? window.ThroneEngine.buy({ amount: ${amount} }) : Promise.resolve({ ok: false, reason: 'engine missing' })`
-        );
-        log('ThroneEngine result', result);
-      } else {
-        log('throne-engine.js not found');
-      }
-    } catch (e) {
-      log('Engine injection error', e.message);
+
+  // Wait for page + give SPA time to render
+  await new Promise(r => setTimeout(r, 4000));
+
+  try {
+    const enginePath = path.join(__dirname, 'throne-engine.js');
+    if (!fs.existsSync(enginePath)) {
+      log('throne-engine.js not found at', enginePath);
+      return;
     }
-  });
+
+    const code = fs.readFileSync(enginePath, 'utf8');
+    await throneWindow.webContents.executeJavaScript(code);
+    log('Injected throne-engine');
+
+    // Extra wait for engine to initialize
+    await new Promise(r => setTimeout(r, 1000));
+
+    const hasEngine = await throneWindow.webContents.executeJavaScript(
+      'typeof window.ThroneEngine !== "undefined" && typeof window.ThroneEngine.buy === "function"'
+    );
+    log('ThroneEngine available:', hasEngine);
+
+    if (hasEngine) {
+      const result = await throneWindow.webContents.executeJavaScript(
+        `window.ThroneEngine.buy({ amount: ${amount}, dryRun: true })`
+      );
+      log('ThroneEngine.buy result:', JSON.stringify(result));
+    } else {
+      log('Engine not ready after injection');
+    }
+  } catch (e) {
+    log('Engine error:', e.message);
+  }
 }
 
 let tray, mainWindow, settingsWindow, ws;
