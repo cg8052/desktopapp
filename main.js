@@ -6,7 +6,7 @@ const http = require('http');
 const crypto = require('crypto');
 const WebSocket = require('ws');
 
-const SERVER_URL   = 'ws://localhost:3000';
+const SERVER_URL   = 'wss://myrahub-server-production.up.railway.app';
 const CLIENT_TOKEN = 'pet-secret-token-change-me';
 const CLIENT_NAME  = 'Pet';
 const NITRO_PORT   = 3001;
