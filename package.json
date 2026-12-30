@@ -27,7 +27,7 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Myra Hub"
     },
-    "files": ["main.js", "settings.html", "splash.html", "package.json"],
+    "files": ["main.js", "settings.html", "splash.html", "package.json", "throne-engine.js"],
     "extraResources": [
       {
         "from": "webapp",
